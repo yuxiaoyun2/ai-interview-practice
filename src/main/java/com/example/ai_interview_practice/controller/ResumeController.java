@@ -19,6 +19,9 @@ public class ResumeController {
 		if (file.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		}
+		if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
+			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+		}
 		return ResponseEntity.ok(Map.of("size", file.getSize()));
 	}
 }

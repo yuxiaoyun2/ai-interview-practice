@@ -18,14 +18,32 @@ class ResumeControllerTest {
 	private MockMvc mockMvc;
 
 	@Test
-	void nonEmptyFileReturnsSize() throws Exception {
-		MockMultipartFile file = new MockMultipartFile("file", "resume.txt",
-				MediaType.TEXT_PLAIN_VALUE, new byte[] { 1, 2, 3, 4 });
+	void pdfFileReturnsSize() throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
+				MediaType.APPLICATION_PDF_VALUE, new byte[] { 1, 2, 3, 4 });
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"size\":4}"));
+	}
+
+	@Test
+	void nonPdfContentTypeReturnsUnsupportedMediaType() throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
+				MediaType.TEXT_PLAIN_VALUE, new byte[] { 1, 2, 3, 4 });
+
+		mockMvc.perform(multipart("/api/resumes").file(file))
+				.andExpect(status().isUnsupportedMediaType());
+	}
+
+	@Test
+	void nullContentTypeReturnsUnsupportedMediaType() throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
+				null, new byte[] { 1, 2, 3, 4 });
+
+		mockMvc.perform(multipart("/api/resumes").file(file))
+				.andExpect(status().isUnsupportedMediaType());
 	}
 
 	@Test
