@@ -1,6 +1,8 @@
 package com.example.ai_interview_practice.controller;
 
-import java.util.Map;
+import java.io.IOException;
+
+import com.example.ai_interview_practice.service.PdfTextExtractionService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -14,14 +16,32 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class ResumeController {
 
+	private final PdfTextExtractionService pdfTextExtractionService;
+
+	public ResumeController(PdfTextExtractionService pdfTextExtractionService) {
+		this.pdfTextExtractionService = pdfTextExtractionService;
+	}
+
 	@PostMapping(value = "/api/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public ResponseEntity<Map<String, Long>> upload(@RequestParam("file") MultipartFile file) {
+	public ResponseEntity<ResumeUploadResponse> upload(@RequestParam("file") MultipartFile file) throws IOException {
 		if (file.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		}
 		if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
 			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
 		}
-		return ResponseEntity.ok(Map.of("size", file.getSize()));
+		byte[] pdf = file.getBytes();
+		String text;
+		try {
+			text = pdfTextExtractionService.extractText(pdf);
+		} catch (IOException exception) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or password-protected PDF", exception);
+		}
+		if (text.isBlank()) {
+			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "PDF contains no extractable text");
+		}
+		return ResponseEntity.ok(new ResumeUploadResponse(file.getSize(), text));
 	}
+
+	public record ResumeUploadResponse(long size, String text) {}
 }
