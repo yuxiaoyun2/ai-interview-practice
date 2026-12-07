@@ -15,7 +15,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ResumeController.class)
@@ -46,7 +48,10 @@ class ResumeControllerTest {
 		when(pdfTextExtractionService.extractText(file.getBytes())).thenThrow(new IOException("Invalid PDF"));
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value("Invalid or password-protected PDF"));
 	}
 
 	@Test
@@ -57,7 +62,42 @@ class ResumeControllerTest {
 				.thenThrow(InvalidPasswordException.class);
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value("Invalid or password-protected PDF"));
+	}
+
+	@Test
+	void unexpectedExceptionReturnsInternalServerError() throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
+				MediaType.APPLICATION_PDF_VALUE, new byte[] { 1 });
+		when(pdfTextExtractionService.extractText(file.getBytes()))
+				.thenThrow(new IllegalStateException("Internal extraction failure"));
+
+		mockMvc.perform(multipart("/api/resumes").file(file))
+				.andExpect(status().isInternalServerError())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(content().json(
+						"{\"status\":500,\"message\":\"An internal server error occurred.\"}"));
+	}
+
+	@Test
+	void uploadReadFailureReturnsInternalServerError() throws Exception {
+		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
+				MediaType.APPLICATION_PDF_VALUE, new byte[] { 1 }) {
+			@Override
+			public byte[] getBytes() throws IOException {
+				throw new IOException("Internal upload read failure");
+			}
+		};
+
+		mockMvc.perform(multipart("/api/resumes").file(file))
+				.andExpect(status().isInternalServerError())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(500))
+				.andExpect(jsonPath("$.message").value("An internal server error occurred."));
+		verifyNoInteractions(pdfTextExtractionService);
 	}
 
 	@Test
@@ -67,7 +107,10 @@ class ResumeControllerTest {
 		when(pdfTextExtractionService.extractText(file.getBytes())).thenReturn(" \n\t");
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().is(422));
+				.andExpect(status().is(422))
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(422))
+				.andExpect(jsonPath("$.message").value("PDF contains no extractable text"));
 	}
 
 	@Test
@@ -76,7 +119,10 @@ class ResumeControllerTest {
 				MediaType.TEXT_PLAIN_VALUE, new byte[] { 1, 2, 3, 4 });
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().isUnsupportedMediaType());
+				.andExpect(status().isUnsupportedMediaType())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(415))
+				.andExpect(jsonPath("$.message").value("Upload a PDF file with content type application/pdf."));
 		verifyNoInteractions(pdfTextExtractionService);
 	}
 
@@ -86,7 +132,10 @@ class ResumeControllerTest {
 				null, new byte[] { 1, 2, 3, 4 });
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().isUnsupportedMediaType());
+				.andExpect(status().isUnsupportedMediaType())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(415))
+				.andExpect(jsonPath("$.message").value("Upload a PDF file with content type application/pdf."));
 		verifyNoInteractions(pdfTextExtractionService);
 	}
 
@@ -96,14 +145,30 @@ class ResumeControllerTest {
 				MediaType.TEXT_PLAIN_VALUE, new byte[0]);
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value("The uploaded file is empty."));
 		verifyNoInteractions(pdfTextExtractionService);
 	}
 
 	@Test
 	void missingFilePartReturnsBadRequest() throws Exception {
 		mockMvc.perform(multipart("/api/resumes"))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value("Required part 'file' is not present."));
+		verifyNoInteractions(pdfTextExtractionService);
+	}
+
+	@Test
+	void nonMultipartRequestReturnsJsonError() throws Exception {
+		mockMvc.perform(post("/api/resumes").contentType(MediaType.TEXT_PLAIN).content("resume"))
+				.andExpect(status().isUnsupportedMediaType())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(415))
+				.andExpect(jsonPath("$.message").isNotEmpty());
 		verifyNoInteractions(pdfTextExtractionService);
 	}
 }

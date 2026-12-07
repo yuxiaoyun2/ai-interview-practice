@@ -25,10 +25,10 @@ public class ResumeController {
 	@PostMapping(value = "/api/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<ResumeUploadResponse> upload(@RequestParam("file") MultipartFile file) throws IOException {
 		if (file.isEmpty()) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The uploaded file is empty.");
 		}
 		if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
-			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Upload a PDF file with content type application/pdf.");
 		}
 		byte[] pdf = file.getBytes();
 		String text;
