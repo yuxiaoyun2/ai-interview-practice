@@ -2,9 +2,11 @@ package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
+import com.example.ai_interview_practice.service.InterviewQuestionService;
 import com.example.ai_interview_practice.service.ResumeService;
 
 import org.springframework.http.HttpStatus;
@@ -22,9 +24,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class ResumeController {
 
 	private final ResumeService resumeService;
+	private final InterviewQuestionService interviewQuestionService;
 
-	public ResumeController(ResumeService resumeService) {
+	public ResumeController(ResumeService resumeService, InterviewQuestionService interviewQuestionService) {
 		this.resumeService = resumeService;
+		this.interviewQuestionService = interviewQuestionService;
 	}
 
 	@PostMapping(value = "/api/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -41,6 +45,17 @@ public class ResumeController {
 
 	@GetMapping("/api/resumes/{id}")
 	public ResumeResponse getResume(@PathVariable("id") String id) {
+		Resume resume = resumeService.findById(parseResumeId(id));
+		return new ResumeResponse(resume.getId(), resume.getText(), resume.getCreatedAt());
+	}
+
+	@PostMapping("/api/resumes/{id}/questions")
+	public InterviewQuestionsResponse generateQuestions(@PathVariable("id") String id) {
+		Resume resume = resumeService.findById(parseResumeId(id));
+		return new InterviewQuestionsResponse(interviewQuestionService.generate(resume.getText()));
+	}
+
+	private UUID parseResumeId(String id) {
 		UUID resumeId;
 		try {
 			resumeId = UUID.fromString(id);
@@ -51,11 +66,12 @@ public class ResumeController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resume ID must be a UUID.");
 		}
 
-		Resume resume = resumeService.findById(resumeId);
-		return new ResumeResponse(resume.getId(), resume.getText(), resume.getCreatedAt());
+		return resumeId;
 	}
 
 	public record ResumeUploadResponse(long size, String text, UUID id) {}
 
 	public record ResumeResponse(UUID id, String text, OffsetDateTime createdAt) {}
+
+	public record InterviewQuestionsResponse(List<String> questions) {}
 }

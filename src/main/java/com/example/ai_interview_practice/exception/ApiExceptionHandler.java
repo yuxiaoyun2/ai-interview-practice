@@ -23,7 +23,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	protected ResponseEntity<Object> createResponseEntity(
 			Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 		String message;
-		if (status.is5xxServerError()) {
+		if (status.value() == HttpStatus.GATEWAY_TIMEOUT.value()) {
+			message = "An upstream service timed out.";
+		} else if (status.is5xxServerError()) {
 			message = "An internal server error occurred.";
 		} else if (body instanceof ProblemDetail problem && problem.getDetail() != null) {
 			message = problem.getDetail();

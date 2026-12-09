@@ -2,11 +2,13 @@ package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
 import com.example.ai_interview_practice.repository.ResumeRepository;
+import com.example.ai_interview_practice.service.InterviewQuestionService;
 import com.example.ai_interview_practice.service.PdfTextExtractionService;
 import com.example.ai_interview_practice.service.ResumeService;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
@@ -17,11 +19,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,6 +51,82 @@ class ResumeControllerTest {
 
 	@MockitoBean
 	private ResumeRepository resumeRepository;
+
+	@MockitoBean
+	private InterviewQuestionService interviewQuestionService;
+
+	@Test
+	void questionsForExistingResumeReturnJson() throws Exception {
+		UUID id = UUID.randomUUID();
+		String resumeText = "在庫管理システムを Java で開発しました。";
+		when(resumeRepository.findById(id)).thenReturn(Optional.of(new Resume(resumeText, OffsetDateTime.now())));
+		when(interviewQuestionService.generate(resumeText)).thenReturn(List.of(
+				"在庫管理システムで担当した機能は何ですか？",
+				"Javaを選んだ理由を教えてください。",
+				"在庫データの整合性をどのように確保しましたか？"));
+
+		mockMvc.perform(post("/api/resumes/{id}/questions", id))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.questions.length()").value(3))
+				.andExpect(jsonPath("$.questions[0]").value("在庫管理システムで担当した機能は何ですか？"))
+				.andExpect(jsonPath("$.questions[1]").value("Javaを選んだ理由を教えてください。"))
+				.andExpect(jsonPath("$.questions[2]").value("在庫データの整合性をどのように確保しましたか？"));
+		verify(interviewQuestionService).generate(resumeText);
+	}
+
+	@Test
+	void questionsForMissingResumeReturnNotFoundWithoutGeneratingQuestions() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(resumeRepository.findById(id)).thenReturn(Optional.empty());
+
+		mockMvc.perform(post("/api/resumes/{id}/questions", id))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.message").value("Resume not found."));
+		verifyNoInteractions(interviewQuestionService);
+	}
+
+	@Test
+	void questionsForInvalidResumeIdReturnBadRequestWithoutGeneratingQuestions() throws Exception {
+		mockMvc.perform(post("/api/resumes/{id}/questions", "not-a-uuid"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400));
+		verifyNoInteractions(resumeRepository, interviewQuestionService);
+	}
+
+	@Test
+	void questionGenerationFailureReturnsJsonBadGateway() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(resumeRepository.findById(id)).thenReturn(Optional.of(new Resume("Resume text", OffsetDateTime.now())));
+		when(interviewQuestionService.generate("Resume text")).thenThrow(
+				new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Interview questions could not be generated.",
+						new IllegalStateException("Private upstream error details")));
+
+		mockMvc.perform(post("/api/resumes/{id}/questions", id))
+				.andExpect(status().isBadGateway())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(502))
+				.andExpect(jsonPath("$.message").value("An internal server error occurred."))
+				.andExpect(jsonPath("$.cause").doesNotExist());
+	}
+
+	@Test
+	void questionGenerationTimeoutReturnsJsonGatewayTimeout() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(resumeRepository.findById(id)).thenReturn(Optional.of(new Resume("Resume text", OffsetDateTime.now())));
+		when(interviewQuestionService.generate("Resume text"))
+				.thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Interview questions could not be generated.",
+						new IllegalStateException("Private upstream timeout details")));
+
+		mockMvc.perform(post("/api/resumes/{id}/questions", id))
+				.andExpect(status().isGatewayTimeout())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(504))
+				.andExpect(jsonPath("$.message").value("An upstream service timed out."))
+				.andExpect(jsonPath("$.cause").doesNotExist());
+	}
 
 	@Test
 	void existingResumeReturnsIdTextAndCreatedAt() throws Exception {
