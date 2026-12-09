@@ -3,6 +3,7 @@ package com.example.ai_interview_practice.service;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
 import com.example.ai_interview_practice.repository.ResumeRepository;
@@ -32,5 +33,10 @@ public class ResumeService {
 			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "PDF contains no extractable text");
 		}
 		return resumeRepository.save(new Resume(text, OffsetDateTime.now(ZoneOffset.UTC)));
+	}
+
+	public Resume findById(UUID id) {
+		return resumeRepository.findById(id)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Resume not found."));
 	}
 }

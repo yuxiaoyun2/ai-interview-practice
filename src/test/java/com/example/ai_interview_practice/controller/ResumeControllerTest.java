@@ -1,6 +1,8 @@
 package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
+import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
@@ -9,6 +11,8 @@ import com.example.ai_interview_practice.service.PdfTextExtractionService;
 import com.example.ai_interview_practice.service.ResumeService;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -24,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -42,6 +47,45 @@ class ResumeControllerTest {
 
 	@MockitoBean
 	private ResumeRepository resumeRepository;
+
+	@Test
+	void existingResumeReturnsIdTextAndCreatedAt() throws Exception {
+		UUID id = UUID.fromString("876d4567-e89b-12d3-a456-426614174000");
+		Resume resume = new Resume("Resume text", OffsetDateTime.parse("2026-12-10T10:15:30Z"));
+		ReflectionTestUtils.setField(resume, "id", id);
+		when(resumeRepository.findById(id)).thenReturn(Optional.of(resume));
+
+		mockMvc.perform(get("/api/resumes/{id}", "876D4567-E89B-12D3-A456-426614174000"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.text").value("Resume text"))
+				.andExpect(jsonPath("$.createdAt").value("2026-12-10T10:15:30Z"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "not-a-uuid", "1-1-1-1-1" })
+	void invalidResumeIdReturnsBadRequest(String id) throws Exception {
+		mockMvc.perform(get("/api/resumes/{id}", id))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.message").value("Resume ID must be a UUID."));
+		verifyNoInteractions(resumeRepository);
+	}
+
+	@Test
+	void missingResumeReturnsNotFound() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(resumeRepository.findById(id)).thenReturn(Optional.empty());
+
+		mockMvc.perform(get("/api/resumes/{id}", id))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.message").value("Resume not found."));
+		verify(resumeRepository).findById(id);
+	}
 
 	@Test
 	void pdfFileIsSavedAndReturnsSizeTextAndId() throws Exception {

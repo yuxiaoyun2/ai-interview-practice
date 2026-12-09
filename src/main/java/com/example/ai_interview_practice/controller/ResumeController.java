@@ -1,6 +1,7 @@
 package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
@@ -9,6 +10,8 @@ import com.example.ai_interview_practice.service.ResumeService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,5 +39,23 @@ public class ResumeController {
 		return ResponseEntity.ok(new ResumeUploadResponse(file.getSize(), resume.getText(), resume.getId()));
 	}
 
+	@GetMapping("/api/resumes/{id}")
+	public ResumeResponse getResume(@PathVariable("id") String id) {
+		UUID resumeId;
+		try {
+			resumeId = UUID.fromString(id);
+		} catch (IllegalArgumentException exception) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resume ID must be a UUID.", exception);
+		}
+		if (!resumeId.toString().equalsIgnoreCase(id)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resume ID must be a UUID.");
+		}
+
+		Resume resume = resumeService.findById(resumeId);
+		return new ResumeResponse(resume.getId(), resume.getText(), resume.getCreatedAt());
+	}
+
 	public record ResumeUploadResponse(long size, String text, UUID id) {}
+
+	public record ResumeResponse(UUID id, String text, OffsetDateTime createdAt) {}
 }
