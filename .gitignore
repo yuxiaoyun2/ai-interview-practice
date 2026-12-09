@@ -48,11 +48,15 @@ application-local.yml
 application-local.yaml
 
 ### Uploaded files ###
+file_test/
 upload/
 uploads/
 uploaded/
 uploaded-files/
 uploaded_files/
+
+### Local resume database ###
+/data/resumes.*.db
 
 ### macOS ###
 .DS_Store

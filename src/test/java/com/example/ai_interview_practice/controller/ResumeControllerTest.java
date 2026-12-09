@@ -1,17 +1,27 @@
 package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
+import java.util.UUID;
 
+import com.example.ai_interview_practice.entity.Resume;
+import com.example.ai_interview_practice.repository.ResumeRepository;
 import com.example.ai_interview_practice.service.PdfTextExtractionService;
+import com.example.ai_interview_practice.service.ResumeService;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -21,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ResumeController.class)
+@Import(ResumeService.class)
 class ResumeControllerTest {
 
 	@Autowired
@@ -29,16 +40,31 @@ class ResumeControllerTest {
 	@MockitoBean
 	private PdfTextExtractionService pdfTextExtractionService;
 
+	@MockitoBean
+	private ResumeRepository resumeRepository;
+
 	@Test
-	void pdfFileReturnsSizeAndText() throws Exception {
+	void pdfFileIsSavedAndReturnsSizeTextAndId() throws Exception {
 		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
 				MediaType.APPLICATION_PDF_VALUE, new byte[] { 1, 2, 3, 4 });
 		when(pdfTextExtractionService.extractText(file.getBytes())).thenReturn("Resume text");
+		UUID id = UUID.randomUUID();
+		when(resumeRepository.save(any(Resume.class))).thenAnswer(invocation -> {
+			Resume resume = invocation.getArgument(0);
+			ReflectionTestUtils.setField(resume, "id", id);
+			return resume;
+		});
+		ArgumentCaptor<Resume> savedResume = ArgumentCaptor.forClass(Resume.class);
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-				.andExpect(content().json("{\"size\":4,\"text\":\"Resume text\"}"));
+				.andExpect(content().json("{\"size\":4,\"text\":\"Resume text\"}"))
+				.andExpect(jsonPath("$.id").value(id.toString()));
+		verify(resumeRepository).save(savedResume.capture());
+		Resume resume = savedResume.getValue();
+		assertThat(resume.getText()).isEqualTo("Resume text");
+		assertThat(resume.getCreatedAt()).isNotNull();
 	}
 
 	@Test
@@ -52,20 +78,21 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.message").value("Invalid or password-protected PDF"));
+		verifyNoInteractions(resumeRepository);
 	}
 
 	@Test
 	void passwordProtectedPdfReturnsBadRequest() throws Exception {
 		MockMultipartFile file = new MockMultipartFile("file", "resume.pdf",
 				MediaType.APPLICATION_PDF_VALUE, new byte[] { 1 });
-		when(pdfTextExtractionService.extractText(file.getBytes()))
-				.thenThrow(InvalidPasswordException.class);
+		when(pdfTextExtractionService.extractText(file.getBytes())).thenThrow(InvalidPasswordException.class);
 
 		mockMvc.perform(multipart("/api/resumes").file(file))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.message").value("Invalid or password-protected PDF"));
+		verifyNoInteractions(resumeRepository);
 	}
 
 	@Test
@@ -80,6 +107,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json(
 						"{\"status\":500,\"message\":\"An internal server error occurred.\"}"));
+		verifyNoInteractions(resumeRepository);
 	}
 
 	@Test
@@ -97,7 +125,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(500))
 				.andExpect(jsonPath("$.message").value("An internal server error occurred."));
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 
 	@Test
@@ -111,6 +139,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(422))
 				.andExpect(jsonPath("$.message").value("PDF contains no extractable text"));
+		verifyNoInteractions(resumeRepository);
 	}
 
 	@Test
@@ -123,7 +152,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(415))
 				.andExpect(jsonPath("$.message").value("Upload a PDF file with content type application/pdf."));
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 
 	@Test
@@ -136,7 +165,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(415))
 				.andExpect(jsonPath("$.message").value("Upload a PDF file with content type application/pdf."));
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 
 	@Test
@@ -149,7 +178,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.message").value("The uploaded file is empty."));
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 
 	@Test
@@ -159,7 +188,7 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(400))
 				.andExpect(jsonPath("$.message").value("Required part 'file' is not present."));
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 
 	@Test
@@ -169,6 +198,6 @@ class ResumeControllerTest {
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.status").value(415))
 				.andExpect(jsonPath("$.message").isNotEmpty());
-		verifyNoInteractions(pdfTextExtractionService);
+		verifyNoInteractions(pdfTextExtractionService, resumeRepository);
 	}
 }

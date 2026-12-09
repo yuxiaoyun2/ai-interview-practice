@@ -1,8 +1,10 @@
 package com.example.ai_interview_practice.controller;
 
 import java.io.IOException;
+import java.util.UUID;
 
-import com.example.ai_interview_practice.service.PdfTextExtractionService;
+import com.example.ai_interview_practice.entity.Resume;
+import com.example.ai_interview_practice.service.ResumeService;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -16,10 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class ResumeController {
 
-	private final PdfTextExtractionService pdfTextExtractionService;
+	private final ResumeService resumeService;
 
-	public ResumeController(PdfTextExtractionService pdfTextExtractionService) {
-		this.pdfTextExtractionService = pdfTextExtractionService;
+	public ResumeController(ResumeService resumeService) {
+		this.resumeService = resumeService;
 	}
 
 	@PostMapping(value = "/api/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -30,18 +32,9 @@ public class ResumeController {
 		if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
 			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Upload a PDF file with content type application/pdf.");
 		}
-		byte[] pdf = file.getBytes();
-		String text;
-		try {
-			text = pdfTextExtractionService.extractText(pdf);
-		} catch (IOException exception) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or password-protected PDF", exception);
-		}
-		if (text.isBlank()) {
-			throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "PDF contains no extractable text");
-		}
-		return ResponseEntity.ok(new ResumeUploadResponse(file.getSize(), text));
+		Resume resume = resumeService.extractAndSave(file.getBytes());
+		return ResponseEntity.ok(new ResumeUploadResponse(file.getSize(), resume.getText(), resume.getId()));
 	}
 
-	public record ResumeUploadResponse(long size, String text) {}
+	public record ResumeUploadResponse(long size, String text, UUID id) {}
 }
