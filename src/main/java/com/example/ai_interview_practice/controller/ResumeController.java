@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
+import com.example.ai_interview_practice.service.InterviewQuestionSaveService;
+import com.example.ai_interview_practice.service.InterviewQuestionSaveService.SavedQuestion;
 import com.example.ai_interview_practice.service.InterviewQuestionService;
 import com.example.ai_interview_practice.service.ResumeService;
 
@@ -25,10 +27,13 @@ public class ResumeController {
 
 	private final ResumeService resumeService;
 	private final InterviewQuestionService interviewQuestionService;
+	private final InterviewQuestionSaveService interviewQuestionSaveService;
 
-	public ResumeController(ResumeService resumeService, InterviewQuestionService interviewQuestionService) {
+	public ResumeController(ResumeService resumeService, InterviewQuestionService interviewQuestionService,
+			InterviewQuestionSaveService interviewQuestionSaveService) {
 		this.resumeService = resumeService;
 		this.interviewQuestionService = interviewQuestionService;
+		this.interviewQuestionSaveService = interviewQuestionSaveService;
 	}
 
 	@PostMapping(value = "/api/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -51,8 +56,10 @@ public class ResumeController {
 
 	@PostMapping("/api/resumes/{id}/questions")
 	public InterviewQuestionsResponse generateQuestions(@PathVariable("id") String id) {
-		Resume resume = resumeService.findById(parseResumeId(id));
-		return new InterviewQuestionsResponse(interviewQuestionService.generate(resume.getText()));
+		UUID resumeId = parseResumeId(id);
+		Resume resume = resumeService.findById(resumeId);
+		List<String> questions = interviewQuestionService.generate(resume.getText());
+		return new InterviewQuestionsResponse(interviewQuestionSaveService.saveGeneratedQuestions(resumeId, questions));
 	}
 
 	private UUID parseResumeId(String id) {
@@ -73,5 +80,5 @@ public class ResumeController {
 
 	public record ResumeResponse(UUID id, String text, OffsetDateTime createdAt) {}
 
-	public record InterviewQuestionsResponse(List<String> questions) {}
+	public record InterviewQuestionsResponse(List<SavedQuestion> questions) {}
 }

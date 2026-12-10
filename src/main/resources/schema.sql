@@ -3,3 +3,11 @@ CREATE TABLE IF NOT EXISTS resumes (
     extracted_text CLOB NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS interview_questions (
+    id UUID PRIMARY KEY,
+    resume_id UUID NOT NULL REFERENCES resumes(id),
+    question_text CLOB NOT NULL,
+    display_order INTEGER NOT NULL CHECK (display_order BETWEEN 1 AND 3),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

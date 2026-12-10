@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import com.example.ai_interview_practice.entity.Resume;
 import com.example.ai_interview_practice.repository.ResumeRepository;
+import com.example.ai_interview_practice.service.InterviewQuestionSaveService;
+import com.example.ai_interview_practice.service.InterviewQuestionSaveService.SavedQuestion;
 import com.example.ai_interview_practice.service.InterviewQuestionService;
 import com.example.ai_interview_practice.service.PdfTextExtractionService;
 import com.example.ai_interview_practice.service.ResumeService;
@@ -28,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,24 +58,35 @@ class ResumeControllerTest {
 	@MockitoBean
 	private InterviewQuestionService interviewQuestionService;
 
+	@MockitoBean
+	private InterviewQuestionSaveService interviewQuestionSaveService;
+
 	@Test
 	void questionsForExistingResumeReturnJson() throws Exception {
 		UUID id = UUID.randomUUID();
 		String resumeText = "在庫管理システムを Java で開発しました。";
 		when(resumeRepository.findById(id)).thenReturn(Optional.of(new Resume(resumeText, OffsetDateTime.now())));
-		when(interviewQuestionService.generate(resumeText)).thenReturn(List.of(
+		List<String> questions = List.of(
 				"在庫管理システムで担当した機能は何ですか？",
 				"Javaを選んだ理由を教えてください。",
-				"在庫データの整合性をどのように確保しましたか？"));
+				"在庫データの整合性をどのように確保しましたか？");
+		when(interviewQuestionService.generate(resumeText)).thenReturn(questions);
+		List<SavedQuestion> saved = List.of(
+				new SavedQuestion(UUID.randomUUID(), questions.get(0), 1),
+				new SavedQuestion(UUID.randomUUID(), questions.get(1), 2),
+				new SavedQuestion(UUID.randomUUID(), questions.get(2), 3));
+		when(interviewQuestionSaveService.saveGeneratedQuestions(id, questions)).thenReturn(saved);
 
 		mockMvc.perform(post("/api/resumes/{id}/questions", id))
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(jsonPath("$.questions.length()").value(3))
-				.andExpect(jsonPath("$.questions[0]").value("在庫管理システムで担当した機能は何ですか？"))
-				.andExpect(jsonPath("$.questions[1]").value("Javaを選んだ理由を教えてください。"))
-				.andExpect(jsonPath("$.questions[2]").value("在庫データの整合性をどのように確保しましたか？"));
+				.andExpect(jsonPath("$.questions[*].id").value(contains(
+						saved.stream().map(question -> question.id().toString()).toArray(String[]::new))))
+				.andExpect(jsonPath("$.questions[*].text").value(contains(questions.toArray(String[]::new))))
+				.andExpect(jsonPath("$.questions[*].displayOrder").value(contains(1, 2, 3)));
 		verify(interviewQuestionService).generate(resumeText);
+		verify(interviewQuestionSaveService).saveGeneratedQuestions(id, questions);
 	}
 
 	@Test
@@ -110,6 +124,7 @@ class ResumeControllerTest {
 				.andExpect(jsonPath("$.status").value(502))
 				.andExpect(jsonPath("$.message").value("An internal server error occurred."))
 				.andExpect(jsonPath("$.cause").doesNotExist());
+		verifyNoInteractions(interviewQuestionSaveService);
 	}
 
 	@Test
