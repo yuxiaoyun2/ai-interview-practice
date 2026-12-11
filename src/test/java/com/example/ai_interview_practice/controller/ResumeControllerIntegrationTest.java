@@ -23,7 +23,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,8 +72,16 @@ class ResumeControllerIntegrationTest {
 				.sorted(Comparator.comparingInt(InterviewQuestion::getDisplayOrder))
 				.toList();
 		assertThat(saved).extracting(InterviewQuestion::getText).containsExactlyElementsOf(generated);
-		response.andExpect(jsonPath("$.questions[*].id").value(contains(
-				saved.stream().map(question -> question.getId().toString()).toArray(String[]::new))));
+		String[] savedIds = saved.stream().map(question -> question.getId().toString()).toArray(String[]::new);
+		response.andExpect(jsonPath("$.questions[*].id").value(contains(savedIds)));
+
+		clearInvocations(questionService);
+		mockMvc.perform(get("/api/resumes/{id}/questions", resumeId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.questions[*].id").value(contains(savedIds)))
+				.andExpect(jsonPath("$.questions[*].text").value(contains(generated.toArray(String[]::new))))
+				.andExpect(jsonPath("$.questions[*].displayOrder").value(contains(1, 2, 3)));
+		verifyNoInteractions(questionService);
 	}
 
 	@Test

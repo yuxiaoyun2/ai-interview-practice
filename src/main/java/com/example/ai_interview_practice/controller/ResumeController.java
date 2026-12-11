@@ -62,6 +62,13 @@ public class ResumeController {
 		return new InterviewQuestionsResponse(interviewQuestionSaveService.saveGeneratedQuestions(resumeId, questions));
 	}
 
+	@GetMapping("/api/resumes/{id}/questions")
+	public InterviewQuestionsResponse getQuestions(@PathVariable("id") String id) {
+		return new InterviewQuestionsResponse(resumeService.findQuestions(parseResumeId(id)).stream()
+				.map(question -> new SavedQuestion(question.getId(), question.getText(), question.getDisplayOrder()))
+				.toList());
+	}
+
 	private UUID parseResumeId(String id) {
 		UUID resumeId;
 		try {
@@ -81,4 +88,5 @@ public class ResumeController {
 	public record ResumeResponse(UUID id, String text, OffsetDateTime createdAt) {}
 
 	public record InterviewQuestionsResponse(List<SavedQuestion> questions) {}
+
 }
